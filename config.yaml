@@ -1,0 +1,52 @@
+# ============================================================
+# YOLOv7-tiny Selective Quantization Pipeline — Config
+# All paths are relative to the phase1/ folder
+# ============================================================
+
+# --- Paths ---
+weights_path: "yolov7-tiny.pt"
+yolov7_repo_dir: "yolov7-main"
+calibration_images_dir: "calibration_images"
+results_dir: "results"
+quantized_models_dir: "quantized_models"
+benchmark_reports_dir: "benchmark_reports"
+
+# --- Model ---
+input_size: 640
+num_classes: 80
+device: "cpu"       # change to "cuda" if you have an NVIDIA GPU
+
+# --- Sensitivity Analysis ---
+sensitivity:
+  num_bits: 8
+  symmetric: true
+  simulate_activation_quant: true
+  max_proxy_elements: 4096
+  fragile_cosine_threshold: 0.995
+  fragile_relative_mae_threshold: 0.050
+  borderline_cosine_threshold: 0.998
+  borderline_relative_mae_threshold: 0.020
+  skip_layer_keywords:
+    - "detect"
+    - "anchor_grid"
+    - "anchors"
+    - "grid"
+    - "ia"
+    - "im"
+
+# --- Quantization ---
+quantization:
+  num_bits: 8
+  backend: "onednn"    # qnnpack = ARM/mobile (NXP target). Use "fbgemm" for x86 PC
+
+# --- TFLite Export ---
+tflite:
+  input_size: 640
+  full_integer_quantization: true
+  input_output_integer: true      # required for NXP NPU delegate
+
+# --- Benchmark ---
+benchmark:
+  num_runs: 10
+  confidence_threshold: 0.25
+  iou_threshold: 0.45

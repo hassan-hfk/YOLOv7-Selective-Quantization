@@ -1,0 +1,16 @@
+# Core
+torch>=1.13.0
+torchvision>=0.14.0
+numpy>=1.23.0
+pandas>=1.5.0
+Pillow>=9.0.0
+PyYAML>=6.0
+
+# ONNX
+onnx>=1.13.0
+onnxruntime>=1.14.0
+
+# TFLite export (Step 4 only)
+# If you don't want to install TF locally, skip these and run Step 4 on Colab
+tensorflow>=2.11.0
+onnx-tf>=1.10.0

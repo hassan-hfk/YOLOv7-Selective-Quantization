@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Model weights (large binaries — download separately)
+*.pt
+*.pth
+*.h5
+
+# Generated outputs (auto-created by pipeline)
+results/
+quantized_models/
+benchmark_reports/
+
+# YOLOv7 source repo (clone separately per README)
+yolov7-main/
+
+# Calibration images (add your own)
+calibration_images/*
+!calibration_images/.gitkeep
+
+# Client / delivery documents
+*.docx
+*.rar
+*.zip
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
