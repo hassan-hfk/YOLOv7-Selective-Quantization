@@ -27,6 +27,11 @@ A five-step pipeline that turns YOLOv7-tiny into a fully INT8 TFLite model for t
 
 ## Technical overview
 
+![Pipeline: sensitivity analysis, selective PTQ, ONNX and full-integer TFLite export, benchmark, NPU deployment](docs/images/selective_quantization_pipeline.png)
+
+*Sensitivity-guided INT8 quantization flow for the i.MX 8M Plus NPU.*
+
+
 ### Pipeline
 
 ```mermaid
