@@ -1,31 +1,60 @@
-# YOLOv7-tiny Selective Quantization — Phase 1
+# YOLOv7-tiny Selective INT8 Quantization for the NXP i.MX 8M Plus NPU
 
-Produces a fully INT8 quantized TFLite model ready for  
-**NXP i.MX 8M Plus NPU** deployment with TFLite delegate.
+A five-step pipeline that turns YOLOv7-tiny into a fully INT8 TFLite model for the **NXP i.MX 8M Plus NPU**, without the accuracy collapse that naive post-training quantization causes. Instead of quantizing every layer blindly, it first measures how much each layer's output changes when fake-quantized, keeps the fragile layers in FP32 during calibration, and only then exports the integer model the NPU delegate needs.
+
+---
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    W[yolov7-tiny.pt<br/>FP32 weights] --> S1
+    subgraph S1[Step 1: Sensitivity analysis]
+        direction TB
+        A[Fake-quantize each layer<br/>to INT8] --> B[Compare output to FP32<br/>cosine + relative MAE]
+        B --> C{Fragile?}
+        C -- cosine < 0.995 or MAE > 5% --> K[keep FP32]
+        C -- otherwise --> Q[quantize]
+    end
+    S1 --> S2[Step 2: Selective PTQ<br/>calibrate safe layers]
+    S2 --> S3[Step 3: Export ONNX]
+    S3 --> S4[Step 4: TFLite export<br/>full integer, INT8 in/out]
+    S4 --> S5[Step 5: Benchmark<br/>size, latency, output cosine,<br/>detection delta]
+    S5 --> NPU[Deploy on i.MX 8M Plus<br/>NPU delegate]
+```
+
+| Step | What it does | Output |
+|------|--------------|--------|
+| 1. Sensitivity | Scores every layer by output cosine similarity and relative error after INT8 fake quantization | `layer_sensitivity_report.csv`, `selective_quant_plan.csv` |
+| 2. Selective PTQ | Applies the plan: quantizes safe layers, leaves fragile ones in FP32 | `yolov7_tiny_selective_int8.pt` |
+| 3. ONNX export | Exports the FP32 graph | `yolov7_tiny_fp32.onnx` |
+| 4. TFLite export | Full-integer TFLite with INT8 input and output, as required by the NPU delegate | `yolov7_tiny_int8.tflite` |
+| 5. Benchmark | Compares FP32 and INT8: file size, latency, output cosine, detection count | `benchmark_report.txt` |
+
+**Skills shown:** post-training quantization, per-layer sensitivity analysis, PyTorch to ONNX to TFLite conversion, edge NPU deployment constraints.
 
 ---
 
 ## Folder Structure
 
 ```
-phase1/
 ├── run_pipeline.py              ← run everything in one command
-├── config.yaml                  ← all settings
+├── config.yaml                  ← all settings and thresholds
 ├── requirements.txt
-├── yolov7-tiny.pt               ← PUT THIS HERE (download below)
-├── yolov7-main/                 ← PUT THIS HERE (from Nick's files)
-├── calibration_images/          ← PUT IMAGES HERE (copy from yolov7-main/inference/images/)
 ├── scripts/
-│   ├── utils.py                 ← shared helpers (auto-used, don't run directly)
+│   ├── pipeline_utils.py        ← shared helpers
 │   ├── step1_sensitivity.py
 │   ├── step2_selective_ptq.py
 │   ├── step3_export_onnx.py
 │   ├── step4_export_tflite.py
 │   └── step5_benchmark.py
+├── calibration_images/          ← put calibration images here
 ├── results/                     ← auto-created
 ├── quantized_models/            ← auto-created
 └── benchmark_reports/           ← auto-created
 ```
+
+You also need `yolov7-tiny.pt` and a copy of the official [YOLOv7 repo](https://github.com/WongKinYiu/yolov7) (as `yolov7-main/`) next to `run_pipeline.py`.
 
 ---
 
@@ -41,10 +70,12 @@ Python 3.9, 3.10, or 3.11 recommended.
 
 ### 2. Place yolov7-main folder
 
-Copy the `yolov7-main` folder (from Nick's files) into `phase1/`:
+Clone the official YOLOv7 repo into this folder as `yolov7-main/`:
+```bash
+git clone https://github.com/WongKinYiu/yolov7 yolov7-main
 ```
-phase1/
-└── yolov7-main/
+```
+yolov7-main/
     ├── models/
     ├── utils/
     └── ...
@@ -71,7 +102,7 @@ wget https://github.com/WongKinYiu/yolov7/releases/download/v0.1/yolov7-tiny.pt
 # Option B — browser
 # Go to: https://github.com/WongKinYiu/yolov7/releases/tag/v0.1
 # Download yolov7-tiny.pt
-# Place it in phase1/
+# Place it next to run_pipeline.py
 ```
 
 ### 5. Add calibration images
@@ -86,9 +117,6 @@ cp yolov7-main/inference/images/* calibration_images/
 ## Run the Pipeline
 
 ```bash
-# Make sure you are in the phase1/ folder
-cd phase1
-
 # Run all 5 steps
 python run_pipeline.py
 
@@ -186,7 +214,7 @@ TF is large. If you can't install it locally, run Step 4 on Google Colab:
 → Apply the `weights_only=False` fix in Step 3 of Setup above
 
 **`No images found in calibration_images/`**  
-→ Copy images into `phase1/calibration_images/`
+→ Copy images into `calibration_images/`
 
 **`ONNX not found` when running step4**  
 → Run step3 first
@@ -196,4 +224,3 @@ TF is large. If you can't install it locally, run Step 4 on Google Colab:
 
 ---
 
-*Phase 1 — YOLOv7-tiny Selective Quantization*

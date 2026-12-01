@@ -1,6 +1,6 @@
 # ============================================================
 # YOLOv7-tiny Selective Quantization Pipeline — Config
-# All paths are relative to the phase1/ folder
+# All paths are relative to the repo root
 # ============================================================
 
 # --- Paths ---
