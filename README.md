@@ -1,10 +1,33 @@
 # YOLOv7-tiny Selective INT8 Quantization for the NXP i.MX 8M Plus NPU
 
+> Make YOLOv7-tiny fully INT8 for an edge NPU without wrecking its accuracy.
+
 A five-step pipeline that turns YOLOv7-tiny into a fully INT8 TFLite model for the **NXP i.MX 8M Plus NPU**, without the accuracy collapse that naive post-training quantization causes. Instead of quantizing every layer blindly, it first measures how much each layer's output changes when fake-quantized, keeps the fragile layers in FP32 during calibration, and only then exports the integer model the NPU delegate needs.
+
+**Contents:** [At a glance](#at-a-glance) · [Technical overview](#technical-overview) · [In depth](#in-depth) · [Getting started](#getting-started)
 
 ---
 
-## Pipeline
+## At a glance
+
+**What it is.** A five-step pipeline that converts YOLOv7-tiny into a fully integer TFLite model for the NXP i.MX 8M Plus NPU. It first measures how sensitive each layer is to quantization and protects the fragile ones during calibration.
+
+**Why it matters.** Naive post-training quantization often destroys detection accuracy, but NPUs only run integer models. Layer-by-layer sensitivity analysis keeps the speed gain without the accuracy collapse.
+
+**Highlights**
+
+- Per-layer sensitivity scoring by output cosine similarity and relative error
+- Selective PTQ, ONNX export and full-integer TFLite with INT8 input/output for the NPU delegate
+- Benchmark step comparing size, latency, output similarity and detection counts
+- One command runs everything, or resume from any step
+
+**Stack:** Python, PyTorch, ONNX, TensorFlow Lite, NXP i.MX 8M Plus
+
+---
+
+## Technical overview
+
+### Pipeline
 
 ```mermaid
 flowchart LR
@@ -33,9 +56,7 @@ flowchart LR
 
 **Skills shown:** post-training quantization, per-layer sensitivity analysis, PyTorch to ONNX to TFLite conversion, edge NPU deployment constraints.
 
----
-
-## Folder Structure
+### Folder Structure
 
 ```
 ├── run_pipeline.py              ← run everything in one command
@@ -56,87 +77,7 @@ flowchart LR
 
 You also need `yolov7-tiny.pt` and a copy of the official [YOLOv7 repo](https://github.com/WongKinYiu/yolov7) (as `yolov7-main/`) next to `run_pipeline.py`.
 
----
-
-## Setup — Do This Once
-
-### 1. Install Python packages
-
-```bash
-pip install -r requirements.txt
-```
-
-Python 3.9, 3.10, or 3.11 recommended.
-
-### 2. Place yolov7-main folder
-
-Clone the official YOLOv7 repo into this folder as `yolov7-main/`:
-```bash
-git clone https://github.com/WongKinYiu/yolov7 yolov7-main
-```
-```
-yolov7-main/
-    ├── models/
-    ├── utils/
-    └── ...
-```
-
-### 3. Fix one line in yolov7-main (required for PyTorch 2.0+)
-
-Open `yolov7-main/models/experimental.py` and find line ~252:
-```python
-ckpt = torch.load(w, map_location=map_location)
-```
-Change it to:
-```python
-ckpt = torch.load(w, map_location=map_location, weights_only=False)
-```
-Save and close.
-
-### 4. Download yolov7-tiny.pt weights
-
-```bash
-# Option A — command line
-wget https://github.com/WongKinYiu/yolov7/releases/download/v0.1/yolov7-tiny.pt
-
-# Option B — browser
-# Go to: https://github.com/WongKinYiu/yolov7/releases/tag/v0.1
-# Download yolov7-tiny.pt
-# Place it next to run_pipeline.py
-```
-
-### 5. Add calibration images
-
-```bash
-# Copy the 6 sample images (enough for Phase 1)
-cp yolov7-main/inference/images/* calibration_images/
-```
-
----
-
-## Run the Pipeline
-
-```bash
-# Run all 5 steps
-python run_pipeline.py
-
-# Or run from a specific step (useful if one step fails)
-python run_pipeline.py 2    # start from step 2
-python run_pipeline.py 4    # start from step 4 (TFLite)
-```
-
-Or run steps individually:
-```bash
-python scripts/step1_sensitivity.py
-python scripts/step2_selective_ptq.py
-python scripts/step3_export_onnx.py
-python scripts/step4_export_tflite.py
-python scripts/step5_benchmark.py
-```
-
----
-
-## What Each Step Does
+### What Each Step Does
 
 | Step | Script | Time | Output |
 |------|--------|------|--------|
@@ -148,7 +89,9 @@ python scripts/step5_benchmark.py
 
 ---
 
-## Final Outputs
+## In depth
+
+### Final Outputs
 
 ```
 results/
@@ -167,11 +110,9 @@ benchmark_reports/
 └── benchmark_report.txt           ← human-readable before/after summary
 ```
 
----
+### Reading the Results
 
-## Reading the Results
-
-### layer_sensitivity_report.csv
+#### layer_sensitivity_report.csv
 
 | Column | What it means |
 |--------|--------------|
@@ -180,16 +121,14 @@ benchmark_reports/
 | `proxy_relative_mae` | Output error after quantization. Below 2% = safe |
 | `sensitivity_score` | Higher = more dangerous to quantize |
 
-### benchmark_report.txt
+#### benchmark_report.txt
 
 - **Size reduction** — how much smaller INT8 TFLite is vs FP32
 - **Latency** — measured on your CPU (workstation). On NXP NPU will be faster
 - **Output cosine similarity** — proxy for output quality. 0.999+ = near-identical
 - **Detection delta** — difference in number of detections
 
----
-
-## If TensorFlow Won't Install (Step 4)
+### If TensorFlow Won't Install (Step 4)
 
 TF is large. If you can't install it locally, run Step 4 on Google Colab:
 
@@ -203,9 +142,7 @@ TF is large. If you can't install it locally, run Step 4 on Google Colab:
 3. Download `yolov7_tiny_int8.tflite` back
 4. Run Step 5 locally
 
----
-
-## Common Errors
+### Common Errors
 
 **`No module named 'models'`**  
 → `yolov7_repo_dir` in config.yaml is wrong. Must point to the folder containing `models/`
@@ -224,3 +161,78 @@ TF is large. If you can't install it locally, run Step 4 on Google Colab:
 
 ---
 
+## Getting started
+
+### Setup — Do This Once
+
+#### 1. Install Python packages
+
+```bash
+pip install -r requirements.txt
+```
+
+Python 3.9, 3.10, or 3.11 recommended.
+
+#### 2. Place yolov7-main folder
+
+Clone the official YOLOv7 repo into this folder as `yolov7-main/`:
+```bash
+git clone https://github.com/WongKinYiu/yolov7 yolov7-main
+```
+```
+yolov7-main/
+    ├── models/
+    ├── utils/
+    └── ...
+```
+
+#### 3. Fix one line in yolov7-main (required for PyTorch 2.0+)
+
+Open `yolov7-main/models/experimental.py` and find line ~252:
+```python
+ckpt = torch.load(w, map_location=map_location)
+```
+Change it to:
+```python
+ckpt = torch.load(w, map_location=map_location, weights_only=False)
+```
+Save and close.
+
+#### 4. Download yolov7-tiny.pt weights
+
+```bash
+# Option A — command line
+wget https://github.com/WongKinYiu/yolov7/releases/download/v0.1/yolov7-tiny.pt
+
+# Option B — browser
+# Go to: https://github.com/WongKinYiu/yolov7/releases/tag/v0.1
+# Download yolov7-tiny.pt
+# Place it next to run_pipeline.py
+```
+
+#### 5. Add calibration images
+
+```bash
+# Copy the 6 sample images (enough for Phase 1)
+cp yolov7-main/inference/images/* calibration_images/
+```
+
+### Run the Pipeline
+
+```bash
+# Run all 5 steps
+python run_pipeline.py
+
+# Or run from a specific step (useful if one step fails)
+python run_pipeline.py 2    # start from step 2
+python run_pipeline.py 4    # start from step 4 (TFLite)
+```
+
+Or run steps individually:
+```bash
+python scripts/step1_sensitivity.py
+python scripts/step2_selective_ptq.py
+python scripts/step3_export_onnx.py
+python scripts/step4_export_tflite.py
+python scripts/step5_benchmark.py
+```
